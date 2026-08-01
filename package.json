@@ -1,0 +1,26 @@
+{
+  "name": "whatsapp-bot-alfapolarizados",
+  "version": "1.0.0",
+  "description": "Bot de WhatsApp para Alfa Polarizados usando Baileys",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "baileys",
+    "bot",
+    "alfa",
+    "polarizados"
+  ],
+  "author": "Camilo Lizarazo",
+  "license": "MIT",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.18",
+    "node-cache": "^5.1.2",
+    "pino": "^9.7.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
