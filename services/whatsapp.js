@@ -1,5 +1,8 @@
 const { procesarMensaje } = require("./router");
 
+const { guardarCliente } = require("./clientes");
+const { limpiarEstado } = require("./stateManager");
+
 const {
     default: makeWASocket,
     useMultiFileAuthState,
@@ -15,6 +18,10 @@ const NodeCache = require("node-cache");
 const msgRetryCounterCache = new NodeCache();
 
 let sock;
+
+// Evitar procesar dos veces el mismo mensaje
+const mensajesProcesados = new Set();
+
 
 async function iniciarBot() {
 
@@ -37,9 +44,12 @@ async function iniciarBot() {
 
         auth: {
             creds: state.creds,
+
             keys: makeCacheableSignalKeyStore(
                 state.keys,
-                P({ level: "silent" })
+                P({
+                    level: "silent"
+                })
             )
         },
 
@@ -65,126 +75,570 @@ async function iniciarBot() {
 
     });
 
-    sock.ev.on("creds.update", saveCreds);
 
-    sock.ev.on("messages.upsert", async ({ messages }) => {
+    // ==========================================
+    // GUARDAR CREDENCIALES
+    // ==========================================
 
-        try {
-
-            const msg = messages[0];
-
-console.log("========== MENSAJE ==========");
-console.dir(msg, {
-    depth: null
-});
-console.log("=============================");
-
-            if (!msg) return;
-            if (!msg.message) return;
-            if (msg.key.fromMe) return;
-            if (msg.key.remoteJid === "status@broadcast") return;
+    sock.ev.on(
+        "creds.update",
+        saveCreds
+    );
 
 
+    // ==========================================
+    // MENSAJES RECIBIDOS
+    // ==========================================
+
+    sock.ev.on(
+        "messages.upsert",
+        async ({ messages }) => {
+
+            try {
+
+                const msg = messages[0];
+
+                if (!msg) return;
+                if (!msg.message) return;
 
 
-console.log("remoteJid:", msg.key.remoteJid);
-console.log("participant:", msg.key.participant);
-console.log("senderPn:", msg.key.senderPn);
-console.log("pushName:", msg.pushName);
-console.log("key:", msg.key);
+                // ==========================================
+                // IGNORAR MENSAJES ENVIADOS POR EL BOT
+                // ==========================================
 
-            const from =
-                msg.key.senderPn ||
-                msg.key.participant ||
-                msg.key.remoteJid;
+                if (msg.key?.fromMe === true) {
 
-            const texto =
-                msg.message.conversation ||
-                msg.message.extendedTextMessage?.text ||
-                msg.message.imageMessage?.caption ||
-                "";
+                    console.log(
+                        "Mensaje propio ignorado:",
+                        msg.key?.id
+                    );
 
-            if (!texto.trim()) return;
+                    return;
+                }
 
-            console.log("--------------------------------");
-            console.log("Cliente :", from);
-            console.log("Mensaje :", texto);
-            console.log("--------------------------------");
 
-            await procesarMensaje(
-                sock,
-                from,
-                texto.trim()
-            );
+                // ==========================================
+                // EVITAR MENSAJES DUPLICADOS
+                // ==========================================
 
-        } catch (err) {
+                const messageId = msg.key?.id;
 
-            console.error(err);
+                if (!messageId) return;
 
-        }
+                if (mensajesProcesados.has(messageId)) {
 
-    });
+                    console.log(
+                        "⚠️ Mensaje duplicado ignorado:",
+                        messageId
+                    );
 
-    sock.ev.on("connection.update", ({ connection, qr, lastDisconnect }) => {
+                    return;
+                }
 
-        if (qr) {
+                mensajesProcesados.add(messageId);
 
-            console.clear();
 
-            console.log("=================================");
-            console.log(" ESCANEA ESTE QR");
-            console.log("=================================\n");
+                // Limitar memoria
+                if (mensajesProcesados.size > 1000) {
 
-            qrcode.generate(qr, {
-                small: false
-            });
+                    const primero =
+                        mensajesProcesados.values().next().value;
 
-        }
+                    mensajesProcesados.delete(primero);
+                }
 
-        if (connection === "connecting") {
 
-            console.log("Conectando...");
+                // ==========================================
+                // INFORMACIÓN DEL MENSAJE
+                // ==========================================
 
-        }
+                console.log(
+                    "remoteJid:",
+                    msg.key.remoteJid
+                );
 
-        if (connection === "open") {
+                console.log(
+                    "participant:",
+                    msg.key.participant
+                );
 
-            console.clear();
+                console.log(
+                    "senderPn:",
+                    msg.key.senderPn
+                );
 
-            console.log("=================================");
-            console.log(" BOT CONECTADO");
-            console.log("=================================\n");
+                console.log(
+                    "pushName:",
+                    msg.pushName
+                );
 
-        }
+                console.log(
+                    "key:",
+                    msg.key
+                );
 
-        if (connection === "close") {
 
-            const status =
-                lastDisconnect?.error?.output?.statusCode;
+                // ==========================================
+                // IDENTIFICAR CLIENTE
+                // ==========================================
 
-            console.log("Estado:", status);
+             const from = (
+    msg.key.senderPn ||
+    msg.key.participantPn ||
+    msg.key.remoteJid
+);
 
-            if (status === DisconnectReason.loggedOut) {
+const cliente = from.split("@")[0];
 
-                console.log("Sesión cerrada.");
-                console.log("Elimina la carpeta auth y vuelve a escanear.");
+                // ==========================================
+                // AUDIO → ASESOR HUMANO
+                // ==========================================
 
-                return;
+                const esAudio =
+                    msg.message?.audioMessage ||
+
+                    msg.message
+                        ?.viewOnceMessage
+                        ?.message
+                        ?.audioMessage ||
+
+                    msg.message
+                        ?.ephemeralMessage
+                        ?.message
+                        ?.audioMessage ||
+
+                    msg.message
+                        ?.viewOnceMessageV2
+                        ?.message
+                        ?.audioMessage;
+
+
+                if (esAudio) {
+
+                    console.log(
+                        "================================="
+                    );
+
+                    console.log(
+                        "🎤 AUDIO RECIBIDO"
+                    );
+
+                    console.log(
+                        "Cliente:",
+                        from
+                    );
+
+                    console.log(
+                        "➡️ PASANDO A ASESOR HUMANO"
+                    );
+
+                    console.log(
+                        "================================="
+                    );
+
+
+                    guardarCliente(
+                        from,
+                        {
+                            humano: true
+                        }
+                    );
+
+                    limpiarEstado(from);
+
+
+                    await sock.sendMessage(
+                        from,
+                        {
+                            text: `🎤 Recibimos tu audio.
+
+Perfecto 👍 Un asesor de *Alfa Polarizados* continuará la conversación contigo.
+
+En breve te atenderemos. 😊`
+                        }
+                    );
+
+                    return;
+                }
+
+
+                // ==========================================
+                // TEXTO
+                // ==========================================
+
+                let texto =
+                    msg.message.conversation ||
+
+                    msg.message
+                        .extendedTextMessage
+                        ?.text ||
+
+                    msg.message
+                        .imageMessage
+                        ?.caption ||
+
+                    "";
+
+
+                // ==========================================
+                // DETECTAR BOTONES
+                // ==========================================
+
+                let boton = "";
+
+                boton =
+                    msg.message
+                        .buttonsResponseMessage
+                        ?.selectedButtonId ||
+
+                    msg.message
+                        .templateButtonReplyMessage
+                        ?.selectedId ||
+
+                    msg.message
+                        .listResponseMessage
+                        ?.singleSelectReply
+                        ?.selectedRowId ||
+
+                    "";
+
+
+                // ==========================================
+                // NATIVE FLOW
+                // ==========================================
+
+                if (!boton) {
+
+                    const interactiveResponse =
+                        msg.message
+                            ?.interactiveResponseMessage
+                            ?.nativeFlowResponseMessage;
+
+
+                    if (
+                        interactiveResponse?.paramsJson
+                    ) {
+
+                        try {
+
+                            const params =
+                                JSON.parse(
+                                    interactiveResponse.paramsJson
+                                );
+
+
+                            console.log(
+                                "================================="
+                            );
+
+                            console.log(
+                                "🔘 NATIVE FLOW RECIBIDO"
+                            );
+
+                            console.log(params);
+
+                            console.log(
+                                "================================="
+                            );
+
+
+                            boton =
+                                params.id ||
+                                params.selected_id ||
+                                params.button_id ||
+                                "";
+
+
+                        } catch (error) {
+
+                            console.log(
+                                "❌ Error leyendo Native Flow:"
+                            );
+
+                            console.log(
+                                error.message
+                            );
+
+                        }
+
+                    }
+
+                }
+
+
+                // ==========================================
+                // MOSTRAR BOTÓN DETECTADO
+                // ==========================================
+
+                if (boton) {
+
+                    console.log(
+                        "================================="
+                    );
+
+                    console.log(
+                        "🔘 BOTÓN DETECTADO:",
+                        boton
+                    );
+
+                    console.log(
+                        "================================="
+                    );
+
+                }
+
+
+                // ==========================================
+                // BOTÓN VOLVER AL MENÚ
+                // ==========================================
+
+                if (
+                    boton === "volver_menu"
+                ) {
+
+                    console.log(
+                        "================================="
+                    );
+
+                    console.log(
+                        "↩️ BOTÓN VOLVER AL MENÚ"
+                    );
+
+                    console.log(
+                        "Cliente:",
+                        from
+                    );
+
+                    console.log(
+                        "================================="
+                    );
+
+                    texto = "volver";
+
+                }
+
+
+                // ==========================================
+                // SI NO HAY TEXTO NI BOTÓN
+                // ==========================================
+
+                if (
+                    !texto ||
+                    !texto.trim()
+                ) {
+
+                    console.log(
+                        "Mensaje sin texto procesable."
+                    );
+
+                    return;
+                }
+
+
+                // ==========================================
+                // LOG
+                // ==========================================
+
+                console.log(
+                    "--------------------------------"
+                );
+
+                console.log(
+                    "Cliente :",
+                    from
+                );
+
+                console.log(
+                    "Mensaje :",
+                    texto
+                );
+
+                console.log(
+                    "Botón   :",
+                    boton || "ninguno"
+                );
+
+                console.log(
+                    "--------------------------------"
+                );
+
+
+                // ==========================================
+                // ENVIAR AL ROUTER
+                // ==========================================
+
+                await procesarMensaje(
+                    sock,
+                    from,
+                    texto.trim()
+                );
+
+
+            } catch (err) {
+
+                console.error(
+                    "ERROR PROCESANDO MENSAJE:"
+                );
+
+                console.error(err);
 
             }
 
-            console.log("Reconectando...");
+        }
+    );
 
-            setTimeout(() => {
 
-                iniciarBot();
+    // ==========================================
+    // CONEXIÓN WHATSAPP
+    // ==========================================
 
-            }, 3000);
+    sock.ev.on(
+        "connection.update",
+        ({
+            connection,
+            qr,
+            lastDisconnect
+        }) => {
+
+
+            // ==========================================
+            // QR
+            // ==========================================
+
+            if (qr) {
+
+                console.clear();
+
+                console.log(
+                    "================================="
+                );
+
+                console.log(
+                    " ESCANEA ESTE QR"
+                );
+
+                console.log(
+                    "=================================\n"
+                );
+
+                qrcode.generate(
+                    qr,
+                    {
+                        small: false
+                    }
+                );
+
+            }
+
+
+            // ==========================================
+            // CONECTANDO
+            // ==========================================
+
+            if (
+                connection === "connecting"
+            ) {
+
+                console.log(
+                    "Conectando..."
+                );
+
+            }
+
+
+            // ==========================================
+            // CONECTADO
+            // ==========================================
+
+            if (
+                connection === "open"
+            ) {
+
+                console.clear();
+
+                console.log(
+                    "================================="
+                );
+
+                console.log(
+                    " BOT CONECTADO"
+                );
+
+                console.log(
+                    "=================================\n"
+                );
+
+            }
+
+
+            // ==========================================
+            // CONEXIÓN CERRADA
+            // ==========================================
+
+            if (
+                connection === "close"
+            ) {
+
+                const status =
+                    lastDisconnect
+                        ?.error
+                        ?.output
+                        ?.statusCode;
+
+
+                console.log(
+                    "Estado:",
+                    status
+                );
+
+
+                // ==========================================
+                // SESIÓN CERRADA
+                // ==========================================
+
+                if (
+                    status ===
+                    DisconnectReason.loggedOut
+                ) {
+
+                    console.log(
+                        "Sesión cerrada."
+                    );
+
+                    console.log(
+                        "Elimina la carpeta auth y vuelve a escanear."
+                    );
+
+                    return;
+                }
+
+
+                // ==========================================
+                // RECONEXIÓN
+                // ==========================================
+
+                console.log(
+                    "Reconectando..."
+                );
+
+
+                setTimeout(
+                    () => {
+                        iniciarBot();
+                    },
+                    3000
+                );
+
+            }
 
         }
-
-    });
+    );
 
 }
+
+
+// ==========================================
+// EXPORTAR
+// ==========================================
 
 module.exports = iniciarBot;

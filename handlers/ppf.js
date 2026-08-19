@@ -3,8 +3,12 @@ const { guardarCliente } = require("../services/clientes");
 
 async function ppf(sock, from) {
 
-    // Primer estado del flujo PPF
+    console.log("########## ENTRÓ A PPF ##########");
+    console.log("Cliente:", from);
+
     setEstado(from, "ppf_vehiculo");
+
+    console.log("Estado guardado");
 
     guardarCliente(from, {
         servicio: "PPF"
@@ -26,7 +30,9 @@ Ejemplo:
 • Mazda CX-5
 • Toyota Prado TX
 • BMW X3
-• Kia Sportage`
+• Kia Sportage
+
+↩️ Escribe *volver* en cualquier momento para regresar al menú principal.`
     });
 
 }

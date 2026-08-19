@@ -1,27 +1,34 @@
+const { guardarCliente } = require("../services/clientes");
+const { setEstado } = require("../services/stateManager");
+
 async function arquitectonico(sock, from) {
 
+    guardarCliente(from, {
+        servicio: "Arquitectónico"
+    });
+
+    setEstado(from, "arquitectonico_lugar");
+
     await sock.sendMessage(from, {
-        text: `🏢 *Polarizado Arquitectónico*
+        text: `¡Excelente! 🏢
 
-Mejora el confort, la privacidad y la protección de tu hogar, oficina o negocio con nuestras películas arquitectónicas.
+Para brindarte una cotización necesito conocer algunos datos.
 
-*Beneficios:*
+📍 ¿En qué lugar deseas instalar la película?
 
-✅ Reduce el calor y el deslumbramiento.
-✅ Bloquea hasta el 99% de los rayos UV.
-✅ Mayor privacidad y seguridad.
-✅ Ayuda a reducir el consumo de energía.
+Ejemplos:
 
-📋 Para brindarte una cotización personalizada, indícame el tipo de proyecto:
+• Casa
+• Apartamento
+• Oficina
+• Local Comercial
+• Consultorio
+• Edificio
 
-🏠 Casa
-🏢 Apartamento
-💼 Oficina
-🛍️ Local Comercial
-🏙️ Edificio
-📍 Otro
 
-Escribe el tipo de proyecto para continuar.`
+↩️  Escribe *volver* en cualquier momento para regresar al menú principal.
+
+`
     });
 
 }
